@@ -1,4 +1,5 @@
-import { shaderRoutePath, STATIC_ROUTE_PATHS } from "./routes.js";
+import { getProject, projectSection } from "./data/projects";
+import { projectRoutePath, shaderRoutePath, STATIC_ROUTE_PATHS } from "./routes.js";
 
 export const SITE_TITLE = "Three.js Components & Interactive Shaders";
 export const SITE_DESCRIPTION = "Browse high-quality Three.js hero components, 3D shaders, prompts, and templates with customizable variants. Framework-agnostic. Copy, paste, and ship.";
@@ -77,6 +78,40 @@ export function buildRouteSeo(route, origin, catalog = []) {
       url: absoluteUrl(origin, canonicalPath),
       about: { "@type": "SoftwareApplication", name: "ThreeUI MCP", applicationCategory: "DeveloperApplication" },
     };
+  } else if (route.page === "projects") {
+    title = brandedTitle("ThreeUI Projects");
+    description = "Complete multi-page sites assembled from the ThreeUI Community catalog, with every renderer used in production layout.";
+    canonicalPath = STATIC_ROUTE_PATHS.projects;
+    structuredData = {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: "ThreeUI Projects",
+      description,
+      url: absoluteUrl(origin, canonicalPath),
+    };
+  } else if (route.page === "project") {
+    const project = getProject(route.projectSlug ?? "");
+    const section = project ? projectSection(project, route.sectionId) : undefined;
+    if (project && section) {
+      const primary = section.id === project.sections[0].id
+        ? `${project.name} — Built with ThreeUI`
+        : `${section.label} — ${project.name}`;
+      title = brandedTitle(primary);
+      description = compactText(section.description, 160);
+      canonicalPath = projectRoutePath(project.slug, section.id);
+      structuredData = {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        name: `${project.name} — ${section.label}`,
+        description,
+        url: absoluteUrl(origin, canonicalPath),
+        isPartOf: {
+          "@type": "CollectionPage",
+          name: "ThreeUI Projects",
+          url: absoluteUrl(origin, STATIC_ROUTE_PATHS.projects),
+        },
+      };
+    }
   } else if (route.page === "pricing") {
     title = brandedTitle("ThreeUI Pro Pricing");
     description = "Compare ThreeUI Community, yearly Pro, and lifetime access for production-ready Three.js and WebGL components.";
@@ -131,6 +166,7 @@ export function buildRouteSeo(route, origin, catalog = []) {
       hasPart: [
         { "@type": "TechArticle", name: "Installation", url: absoluteUrl(origin, STATIC_ROUTE_PATHS.installation) },
         { "@type": "TechArticle", name: "MCP", url: absoluteUrl(origin, STATIC_ROUTE_PATHS.mcp) },
+        { "@type": "CollectionPage", name: "Projects", url: absoluteUrl(origin, STATIC_ROUTE_PATHS.projects) },
         { "@type": "WebPage", name: "Pricing", url: absoluteUrl(origin, STATIC_ROUTE_PATHS.pricing) },
       ],
       mainEntity: {

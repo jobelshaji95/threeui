@@ -1,8 +1,9 @@
-import { Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrandMark } from "./components/BrandMark";
 import { BrowsePage } from "./components/BrowsePage";
 import { InstallationDocumentation } from "./components/InstallationDocumentation";
 import { McpDocumentation } from "./components/McpDocumentation";
+import { ProjectsPage } from "./components/ProjectsPage";
 import { SearchDialog } from "./components/SearchDialog";
 import { ShaderDocumentation } from "./components/ShaderDocumentation";
 import { Sidebar } from "./components/Sidebar";
@@ -11,7 +12,8 @@ import { UpgradeLink } from "./components/UpgradeLink";
 import { MenuIcon } from "./components/icons";
 import type { ReadyShader } from "./data/shaders";
 import { getReadyShader, READY_SHADERS, VISIBLE_READY_SHADERS } from "./data/publicShaders";
-import { navigationUrl, resolveAppRoute, shaderRoutePath, STATIC_ROUTE_PATHS } from "./routes.js";
+import { PROJECTS, getProject } from "./data/projects";
+import { navigationUrl, projectRoutePath, resolveAppRoute, shaderRoutePath, STATIC_ROUTE_PATHS } from "./routes.js";
 import { applyRouteSeo } from "./seo.js";
 import {
   DARK_PALETTE_STORAGE_KEY,
@@ -26,7 +28,13 @@ import {
   type ThemePalette,
 } from "./theme";
 
-type AppPage = "shader" | "browse" | "installation" | "mcp" | "not-found";
+type AppPage = "shader" | "browse" | "installation" | "mcp" | "projects" | "project" | "not-found";
+
+const ArcticComputeSite = lazy(() => import("./projects/arctic-compute/ArcticComputeSite").then((module) => ({ default: module.ArcticComputeSite })));
+
+const PROJECT_SITES: Record<string, typeof ArcticComputeSite> = {
+  "arctic-compute": ArcticComputeSite,
+};
 
 type RouteState = {
   active: ReadyShader;
@@ -34,6 +42,8 @@ type RouteState = {
   routedVariantId?: string;
   page: AppPage;
   canonicalPath: string;
+  projectSlug?: string;
+  sectionId?: string;
   legacy?: boolean;
 };
 
@@ -42,11 +52,13 @@ type ResolvedRoute = {
   canonicalPath: string;
   shader?: ReadyShader;
   variantId?: string;
+  projectSlug?: string;
+  sectionId?: string;
   legacy?: boolean;
 };
 
 function routeStateFromUrl(): RouteState {
-  const route = resolveAppRoute(window.location, READY_SHADERS) as ResolvedRoute;
+  const route = resolveAppRoute(window.location, READY_SHADERS, PROJECTS) as ResolvedRoute;
   const active = route.page === "shader" && route.shader
     ? route.shader as ReadyShader
     : VISIBLE_READY_SHADERS[0];
@@ -60,6 +72,8 @@ function routeStateFromUrl(): RouteState {
     routedVariantId,
     page: route.page === "oauth-consent" || route.page === "pricing" ? "not-found" : route.page as AppPage,
     canonicalPath: route.canonicalPath,
+    projectSlug: route.projectSlug,
+    sectionId: route.sectionId,
     legacy: route.legacy,
   };
 }
@@ -116,7 +130,7 @@ function ShaderCapturePage() {
 
 function ThreeUIApp() {
   const [routeState, setRouteState] = useState<RouteState>(() => routeStateFromUrl());
-  const { active, activeVariantId, routedVariantId, page, canonicalPath } = routeState;
+  const { active, activeVariantId, routedVariantId, page, canonicalPath, projectSlug, sectionId } = routeState;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -183,6 +197,34 @@ function ThreeUIApp() {
     window.history.pushState({}, "", navigationUrl(STATIC_ROUTE_PATHS.mcp));
   };
 
+  const selectProjects = () => {
+    setRouteState((current) => ({
+      ...current,
+      page: "projects",
+      canonicalPath: STATIC_ROUTE_PATHS.projects,
+      projectSlug: undefined,
+      sectionId: undefined,
+    }));
+    setSidebarOpen(false);
+    window.history.pushState({}, "", navigationUrl(STATIC_ROUTE_PATHS.projects));
+  };
+
+  const selectProject = (slug: string, section?: string) => {
+    const project = getProject(slug);
+    if (!project) return;
+    const resolvedSection = project.sections.find((entry) => entry.id === section)?.id ?? project.sections[0]?.id;
+    const path = projectRoutePath(slug, resolvedSection);
+    setRouteState((current) => ({
+      ...current,
+      page: "project",
+      canonicalPath: path,
+      projectSlug: slug,
+      sectionId: resolvedSection,
+    }));
+    setSidebarOpen(false);
+    window.history.pushState({}, "", navigationUrl(path));
+  };
+
   const selectPricing = () => {
     window.location.assign("https://threeui.com/pricing");
   };
@@ -225,9 +267,11 @@ function ThreeUIApp() {
       page,
       shader: page === "shader" ? active : undefined,
       variant: page === "shader" ? seoVariant : undefined,
+      projectSlug,
+      sectionId,
       canonicalPath,
     }, VISIBLE_READY_SHADERS);
-  }, [active, canonicalPath, page, seoVariant]);
+  }, [active, canonicalPath, page, projectSlug, sectionId, seoVariant]);
 
   useEffect(() => {
     if (!routeState.legacy && window.location.pathname === canonicalPath) return;
@@ -291,6 +335,7 @@ function ThreeUIApp() {
           browseActive={page === "browse"}
           installationActive={page === "installation"}
           mcpActive={page === "mcp"}
+          projectsActive={page === "projects" || page === "project"}
           open={sidebarOpen}
           theme={theme}
           palette={activePalette}
@@ -298,6 +343,7 @@ function ThreeUIApp() {
           onBrowse={selectBrowse}
           onInstallation={selectInstallation}
           onMcp={selectMcp}
+          onProjects={selectProjects}
           onPricing={selectPricing}
           onSearch={() => openSearch()}
           onTheme={selectTheme}
@@ -311,6 +357,10 @@ function ThreeUIApp() {
               <InstallationDocumentation onPricing={selectPricing} onSelect={selectShader} />
             ) : page === "mcp" ? (
               <McpDocumentation onInstallation={selectInstallation} onPricing={selectPricing} />
+            ) : page === "projects" ? (
+              <ProjectsPage onSelect={selectProject} />
+            ) : page === "project" ? (
+              <ProjectSiteView slug={projectSlug} sectionId={sectionId} onNavigate={selectProject} onProjects={selectProjects} />
             ) : page === "not-found" ? (
               <main className="browse-page" aria-labelledby="not-found-title">
                 <header className="browse-header">
@@ -343,6 +393,44 @@ function ThreeUIApp() {
         onSelect={selectShader}
       />
     </>
+  );
+}
+
+function ProjectSiteView({
+  slug,
+  sectionId,
+  onNavigate,
+  onProjects,
+}: {
+  slug?: string;
+  sectionId?: string;
+  onNavigate: (slug: string, section?: string) => void;
+  onProjects: () => void;
+}) {
+  const project = slug ? getProject(slug) : undefined;
+  const Site = slug ? PROJECT_SITES[slug] : undefined;
+
+  if (!project || !Site) {
+    return (
+      <main className="browse-page">
+        <header className="browse-header">
+          <h1>Project not found</h1>
+          <p className="lede">This URL does not match a project in the catalog.</p>
+          <a href={STATIC_ROUTE_PATHS.projects} onClick={(event) => {
+            event.preventDefault();
+            onProjects();
+          }}>Back to projects</a>
+        </header>
+      </main>
+    );
+  }
+
+  const active = project.sections.find((entry) => entry.id === sectionId)?.id ?? project.sections[0].id;
+
+  return (
+    <Suspense fallback={<div className="preview-loading" role="status">Loading project…</div>}>
+      <Site section={active as never} onNavigate={(next: string) => onNavigate(project.slug, next)} />
+    </Suspense>
   );
 }
 

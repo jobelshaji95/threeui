@@ -4,6 +4,7 @@ import type { ReadyShader, ReadyShaderCategory } from "../data/shaders";
 import { READY_SHADER_CATEGORIES } from "../data/shaders";
 import { COMMUNITY_NEWEST_SHADER_IDS } from "../data/communityOrder";
 import { VISIBLE_READY_SHADERS } from "../data/publicShaders";
+import { PROJECTS } from "../data/projects";
 import { BrandMark } from "./BrandMark";
 import { ChevronIcon, MaximizeIcon, SearchIcon } from "./icons";
 import { GitHubStars } from "./GitHubStars";
@@ -17,6 +18,7 @@ type SidebarProps = {
   browseActive: boolean;
   installationActive: boolean;
   mcpActive: boolean;
+  projectsActive: boolean;
   open: boolean;
   theme: ThemeMode;
   palette: ThemePalette;
@@ -24,6 +26,7 @@ type SidebarProps = {
   onBrowse: () => void;
   onInstallation: () => void;
   onMcp: () => void;
+  onProjects: () => void;
   onPricing: () => void;
   onSearch: () => void;
   onTheme: (mode: ThemeMode) => void;
@@ -150,7 +153,7 @@ function SidebarCatalogSection({ label, shaders, active, installationActive, onS
   );
 }
 
-export function Sidebar({ active, browseActive, installationActive, mcpActive, open, theme, palette, onSelect, onBrowse, onInstallation, onMcp, onPricing, onSearch, onTheme }: SidebarProps) {
+export function Sidebar({ active, browseActive, installationActive, mcpActive, projectsActive, open, theme, palette, onSelect, onBrowse, onInstallation, onMcp, onProjects, onPricing, onSearch, onTheme }: SidebarProps) {
   const [preview, setPreview] = useState<SidebarPreview | null>(null);
 
   const showPreview = (shader: ReadyShader, target: HTMLButtonElement) => {
@@ -207,13 +210,25 @@ export function Sidebar({ active, browseActive, installationActive, mcpActive, o
               >
                 <span>MCP</span>
               </button>
+              <button
+                className={`nav-link${projectsActive ? " active" : ""}`}
+                aria-current={projectsActive ? "page" : undefined}
+                onClick={onProjects}
+              >
+                <span>Projects</span>
+                <span className="nav-link-badges">
+                  <span className="variant-count" aria-label={`${PROJECTS.length} projects`} title={`${PROJECTS.length} projects`}>
+                    {PROJECTS.length}
+                  </span>
+                </span>
+              </button>
             </div>
           </div>
           <SidebarCatalogSection
             label="ThreeUI"
             shaders={COMMUNITY_SHADERS}
             active={active}
-            installationActive={installationActive || mcpActive || browseActive}
+            installationActive={installationActive || mcpActive || browseActive || projectsActive}
             onSelect={onSelect}
             onPreview={showPreview}
             onPreviewEnd={() => setPreview(null)}

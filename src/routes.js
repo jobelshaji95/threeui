@@ -4,8 +4,16 @@ export const STATIC_ROUTE_PATHS = {
   browse: "/browse",
   installation: "/installation",
   mcp: "/mcp",
+  projects: "/projects",
   pricing: "/pricing",
 };
+
+export function projectRoutePath(slug, sectionId) {
+  if (!slug) return STATIC_ROUTE_PATHS.projects;
+  return sectionId
+    ? `${STATIC_ROUTE_PATHS.projects}/${encodeURIComponent(slug)}/${encodeURIComponent(sectionId)}`
+    : `${STATIC_ROUTE_PATHS.projects}/${encodeURIComponent(slug)}`;
+}
 
 export const OAUTH_CONSENT_PATH = "/oauth/consent";
 
@@ -68,7 +76,7 @@ function staticRoute(page) {
 
 function resolveLegacyRoute(searchParams, catalog) {
   const page = searchParams.get("page");
-  if (page === "browse" || page === "installation" || page === "mcp" || page === "pricing") {
+  if (page === "browse" || page === "installation" || page === "mcp" || page === "projects" || page === "pricing") {
     return staticRoute(page);
   }
 
@@ -79,7 +87,12 @@ function resolveLegacyRoute(searchParams, catalog) {
   return resolveShaderSelection(catalog, requestedShader, searchParams.get("variant") ?? undefined);
 }
 
-export function resolveAppRoute(locationLike, catalog) {
+/**
+ * @param {{ pathname?: string, search?: string }} locationLike
+ * @param {readonly any[]} catalog
+ * @param {readonly any[]} [projects]
+ */
+export function resolveAppRoute(locationLike, catalog, projects = []) {
   const pathname = normalizedPathname(locationLike.pathname || "/");
   const searchParams = new URLSearchParams(locationLike.search || "");
   const hasLegacyRoute = searchParams.has("page") || searchParams.has("shader") || searchParams.has("variant");
@@ -94,6 +107,22 @@ export function resolveAppRoute(locationLike, catalog) {
   }
   if (pathname === STATIC_ROUTE_PATHS.installation) return staticRoute("installation");
   if (pathname === STATIC_ROUTE_PATHS.mcp) return staticRoute("mcp");
+  if (pathname === STATIC_ROUTE_PATHS.projects) return staticRoute("projects");
+  if (pathname.startsWith(`${STATIC_ROUTE_PATHS.projects}/`)) {
+    const projectSegments = pathname.slice(STATIC_ROUTE_PATHS.projects.length + 1).split("/").map(decodePathSegment);
+    if (projectSegments.length > 2 || !projectSegments[0]) return { page: "not-found", canonicalPath: pathname };
+    const [projectSlug, sectionId] = projectSegments;
+    const project = projects.find((entry) => entry.slug === projectSlug);
+    if (!project) return { page: "not-found", canonicalPath: pathname };
+    const section = sectionId ? project.sections.find((entry) => entry.id === sectionId) : undefined;
+    if (sectionId && !section) return { page: "not-found", canonicalPath: pathname };
+    return {
+      page: "project",
+      projectSlug,
+      sectionId: section?.id ?? project.sections[0]?.id,
+      canonicalPath: projectRoutePath(projectSlug, section?.id),
+    };
+  }
   if (pathname === STATIC_ROUTE_PATHS.pricing) return staticRoute("pricing");
   if (pathname === OAUTH_CONSENT_PATH) return { page: "oauth-consent", canonicalPath: OAUTH_CONSENT_PATH };
 
